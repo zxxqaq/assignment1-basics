@@ -1,4 +1,5 @@
 from heapq import merge
+from itertools import islice
 from pathlib import Path
 import pickle
 from re import L
@@ -178,19 +179,24 @@ def iter_documents(file_path, chunk_size = 1024**2):
 
 
 
-def tokenize_dataset(tokenizer, input_path, output_path):
+def tokenize_dataset(tokenizer, input_path, output_path, batch_size=1_000_000):
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     documents = iter_documents(input_path)
 
     token_ids = tokenizer.encode_iterable(documents)
-    token_array = np.fromiter(
-        token_ids,
-        dtype=np.uint16
-    )
+    with open(output_path, "wb") as f:
+        while True:
+            token_array = np.fromiter(
+                islice(token_ids, batch_size),
+                dtype=np.uint16
+            )
 
-    np.save(output_path, token_array)
+            if token_array.size == 0:
+                break
+
+            token_array.tofile(f)
 
 if __name__ == "__main__":
     ts_tokenizer = Tokenizer.from_files("artifacts/vocab.pkl", "artifacts/merges.pkl", ["<|endoftext|>"])
@@ -205,6 +211,5 @@ if __name__ == "__main__":
     # print("TinyStories:", ts_results)
 
     # print(f"TinyStories: {owt_ratio:.4f} bytes/token")
-
-    tokenize_dataset(ts_tokenizer, "data/TinyStoriesV2-GPT4-train.txt", "data/tinystories_train.npy")
-    tokenize_dataset(ts_tokenizer, "data/TinyStoriesV2-GPT4-valid.txt", "data/tinystories_valid.npy")
+    tokenize_dataset(ts_tokenizer, "data/TinyStoriesV2-GPT4-valid.txt", "data/tinystories_valid.bin")
+    tokenize_dataset(ts_tokenizer, "data/TinyStoriesV2-GPT4-train.txt", "data/tinystories_train.bin")
